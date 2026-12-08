@@ -129,7 +129,7 @@ if (typeof document !== "undefined") {
     return true;
   }
   function render() {
-    cancelImport("阅读内容已变化，已停止读取备份；当前选择保持不变。");
+    cancelImport("已停止导入。");
     const query = byId("query").value.trim().toLowerCase(),
       matches = articles.filter((a) =>
         [a.title, ...a.body].join(" ").toLowerCase().includes(query),
@@ -158,9 +158,6 @@ if (typeof document !== "undefined") {
     byId("section").textContent = article?.section || "";
     byId("title").textContent = article?.title || "没有匹配的文章";
     byId("remember").hidden = !article;
-    byId("directory-toggle").textContent = article
-      ? article.title + " · 切换文章"
-      : "没有匹配文章 · 修改搜索";
     if (!matches.length) {
       const empty = document.createElement("p");
       empty.textContent = "没有匹配的文章，请换个词或清空搜索。";
@@ -209,12 +206,12 @@ if (typeof document !== "undefined") {
   });
   byId("query").addEventListener("input", render);
   byId("remember").onclick = () => {
-    cancelImport("已停止读取备份，保留当前篇目。");
+    cancelImport("已停止导入。");
     if (!displayed) return;
     current = displayed;
     try {
       localStorage.setItem(key, current);
-      byId("note").textContent = "已保存，下次打开会回到这篇文章。";
+      byId("note").textContent = "已记住，下次打开会回到这篇文章。";
     } catch {
       byId("note").textContent = "浏览器未允许保存，仍可继续阅读。";
     }
@@ -233,7 +230,7 @@ if (typeof document !== "undefined") {
     /* Native selects remain usable. */
   }
   function savePreferences() {
-    cancelImport("阅读设置已变化，已停止读取备份。");
+    cancelImport("已停止导入。");
     try {
       localStorage.setItem(
         preferenceKey,
@@ -241,14 +238,14 @@ if (typeof document !== "undefined") {
           Object.fromEntries(controls.map((c) => [c.id, c.value])),
         ),
       );
-      byId("pref-status").textContent = "阅读设置已保存。";
+      byId("pref-status").textContent = "已保存。";
     } catch {
-      byId("pref-status").textContent = "设置已应用到本页，浏览器未允许保存。";
+      byId("pref-status").textContent = "已应用到本页，浏览器未允许保存。";
     }
   }
   byId("preferences").addEventListener("change", savePreferences);
   byId("preferences").addEventListener("reset", () => {
-    cancelImport("已停止读取备份，正在恢复本页默认排版。");
+    cancelImport("已停止导入。");
     try {
       localStorage.removeItem(preferenceKey);
       byId("pref-status").textContent = "已恢复默认。";
@@ -257,22 +254,6 @@ if (typeof document !== "undefined") {
         "本页已恢复默认，浏览器未允许清除记录。";
     }
   });
-  byId("save-preferences")?.addEventListener("click", savePreferences);
-  byId("guide-directory").onclick = () => {
-    document.querySelector("aside").dataset.open = "true";
-    byId("directory-toggle").setAttribute("aria-expanded", "true");
-    byId("query").focus();
-  };
-  byId("guide-preferences").onclick = () => {
-    document.querySelector(".reading-settings").open = true;
-    byId("size").focus();
-  };
-  byId("guide-remember").onclick = () => {
-    if (!byId("remember").hidden) {
-      byId("remember").focus();
-      byId("remember").scrollIntoView({ block: "center" });
-    } else byId("guide-directory").click();
-  };
   function releaseDownload() {
     clearTimeout(downloadTimer);
     if (downloadURL) URL.revokeObjectURL(downloadURL);
@@ -299,26 +280,23 @@ if (typeof document !== "undefined") {
       link.click();
       link.remove();
       downloadTimer = setTimeout(releaseDownload, 1000);
-      byId("profile-status").textContent =
-        "已导出当前篇目与排版设置，不包含文章正文。";
+      byId("profile-status").textContent = "已导出。";
     };
-    byId("profile-cancel").onclick = () =>
-      cancelImport("已取消导入，当前阅读与已保存设置保持不变。");
+    byId("profile-cancel").onclick = () => cancelImport("已取消导入。");
     byId("profile-import").onchange = (event) => {
       const file = event.target.files?.[0];
       event.target.value = "";
       if (!file || activeReader) return;
       if (file.size > 8192) {
         byId("profile-status").textContent =
-          "请选择不超过 8 KiB 的阅读设置 JSON；当前阅读保持不变。";
+          "文件超过 8 KiB，不是本页导出的设置文件，没有导入。";
         return;
       }
       const reader = new FileReader(),
         epoch = ++importEpoch;
       activeReader = reader;
       backupControls();
-      byId("profile-status").textContent =
-        "正在读取设置，尚未更改当前阅读；可以取消或继续阅读。";
+      byId("profile-status").textContent = "正在读取文件…";
       reader.onload = () => {
         if (epoch !== importEpoch || reader !== activeReader) return;
         try {
@@ -333,47 +311,49 @@ if (typeof document !== "undefined") {
           byId("query").value = "";
           render();
           closeDirectory();
-          byId("profile-status").textContent =
-            "已应用到当前页。需要保留时，分别保存篇目和阅读设置；已保存的数据尚未改写。";
+          try {
+            localStorage.setItem(key, current);
+            localStorage.setItem(preferenceKey, JSON.stringify(p.prefs));
+            byId("profile-status").textContent = "已导入并保存。";
+          } catch {
+            byId("profile-status").textContent =
+              "已导入到本页，浏览器未允许保存。";
+          }
           document.querySelector("article").focus();
         } catch (error) {
           if (finishRead(reader, epoch)) {
             const messages = {
-              PROFILE_ARTICLE:
-                "备份中的篇目不在当前样例，请保留原文件；当前阅读保持不变。",
-              PROFILE_PREFS:
-                "备份中的排版值不受此版支持，请保留原文件；当前设置保持不变。",
+              PROFILE_ARTICLE: "文件里的文章不在当前目录中，没有导入。",
+              PROFILE_PREFS: "文件里的排版设置这一版不支持，没有导入。",
             };
             byId("profile-status").textContent =
               messages[error?.message] ||
-              "文件不符合阅读设置格式，请选择本页导出的 JSON；当前阅读保持不变。";
+              "这不是本页导出的设置文件，没有导入。";
           }
         }
       };
       reader.onerror = () => {
         if (finishRead(reader, epoch))
-          byId("profile-status").textContent =
-            "无法读取文件，请重新选择本机 JSON；当前阅读保持不变。";
+          byId("profile-status").textContent = "读不了这个文件，请重新选择。";
       };
       reader.onabort = () => {
         if (finishRead(reader, epoch))
-          byId("profile-status").textContent = "已停止读取，当前阅读保持不变。";
+          byId("profile-status").textContent = "已停止导入。";
       };
       readTimer = setTimeout(() => {
         if (epoch === importEpoch && reader === activeReader)
-          cancelImport("读取设置超时，请重新选择文件；当前阅读保持不变。");
+          cancelImport("读取超时，请重新选择文件。");
       }, 5000);
       try {
         reader.readAsText(file, "utf-8");
       } catch {
         if (finishRead(reader, epoch))
-          byId("profile-status").textContent =
-            "无法读取文件，请重新选择本机 JSON；当前阅读保持不变。";
+          byId("profile-status").textContent = "读不了这个文件，请重新选择。";
       }
     };
   }
   window.addEventListener("pagehide", () => {
-    cancelImport("已离开阅读页，导入已停止。");
+    cancelImport("已停止导入。");
     releaseDownload();
   });
   for (const element of document.querySelectorAll("[data-requires-js]"))
